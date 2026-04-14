@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Landlord Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-100 flex min-h-screen">
+    <aside class="w-64 bg-gray-800 text-white p-6 space-y-4">
+        <h1 class="text-2xl font-bold mb-8">PropMan</h1>
+        <nav class="space-y-2">
+            <button onclick="showPage('dashboard')" class="w-full text-left p-2 hover:bg-gray-700 rounded">Dashboard</button>
+            <button onclick="showPage('properties')" class="w-full text-left p-2 hover:bg-gray-700 rounded">Properties</button>
+            <button onclick="showPage('tenants')" class="w-full text-left p-2 hover:bg-gray-700 rounded">Tenants</button>
+            <button onclick="logout()" class="w-full text-left p-2 hover:bg-red-700 rounded mt-8">Logout</button>
+        </nav>
+    </aside>
+
+    <main class="flex-1 p-10">
+        <div id="dashboard-page" class="page">
+            <h2 class="text-3xl font-bold mb-6">Overview</h2>
+            <div class="grid grid-cols-4 gap-6 mb-10">
+                <div class="bg-white p-4 rounded shadow">Props: <span id="s-p" class="font-bold">-</span></div>
+                <div class="bg-white p-4 rounded shadow">Tenants: <span id="s-t" class="font-bold">-</span></div>
+                <div class="bg-white p-4 rounded shadow text-red-600">Pending: <span id="s-r" class="font-bold">-</span></div>
+                <div class="bg-white p-4 rounded shadow text-green-600">Rent Coll: <span id="s-m" class="font-bold">-</span></div>
+            </div>
+            <div class="bg-white p-6 rounded shadow h-96"><canvas id="rentChart"></canvas></div>
+        </div>
+
+        <div id="properties-page" class="page hidden">
+            <h2 class="text-3xl font-bold mb-6">Properties</h2>
+            <form id="prop-form" class="bg-white p-4 rounded shadow mb-6 flex gap-4">
+                <input type="text" id="p-addr" placeholder="Address" class="border p-2 rounded flex-1">
+                <input type="number" id="p-rent" placeholder="Rent" class="border p-2 rounded w-32">
+                <button class="bg-blue-600 text-white px-4 rounded">Add</button>
+            </form>
+            <div id="prop-list" class="space-y-2"></div>
+        </div>
+
+        <div id="tenants-page" class="page hidden">
+            <h2 class="text-3xl font-bold mb-6">Active Tenants</h2>
+            <div id="tenant-list" class="space-y-2"></div>
+        </div>
+    </main>
+
+    <script>
+        const API = 'http://localhost:3001/api';
+        function logout() { sessionStorage.clear(); window.location.href = 'login.html'; }
+        if(sessionStorage.getItem('userRole') !== 'landlord') logout();
+
+        function showPage(id) {
+            document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
+            document.getElementById(id + '-page').classList.remove('hidden');
+            if(id === 'dashboard') loadStats();
+            if(id === 'properties') loadProps();
+            if(id === 'tenants') loadTenants();
+        }
+
+        async function loadStats() {
+            const res = await fetch(`${API}/dashboard-stats`);
+            const data = await res.json();
+            document.getElementById('s-p').innerText = data.propertyCount;
+            document.getElementById('s-t').innerText = data.tenantCount;
+            document.getElementById('s-r').innerText = data.requestCount;
+            document.getElementById('s-m').innerText = `$${data.rentCollectedThisMonth}`;
+
+            const ctx = document.getElementById('rentChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Collected', 'Outstanding'],
+                    datasets: [{
+                        data: [data.rentCollectedThisMonth, data.totalMonthlyRent - data.rentCollectedThisMonth],
+                        backgroundColor: ['#10B981', '#EF4444']
+                    }]
+                }
+            });
+        }
+
+        async function loadProps() {
+            const res = await fetch(`${API}/properties`);
+            const data = await res.json();
+            document.getElementById('prop-list').innerHTML = data.map(p => `
+                <div class="bg-white p-4 rounded shadow flex justify-between">
+                    <div><b>${p.address}</b><br><span class="text-sm text-gray-500">Rent: $${p.rent} | Code: <span class="font-mono text-blue-600 font-bold">${p.invitation_code}</span></span></div>
+                </div>
+            `).join('');
+        }
+
+        document.getElementById('prop-form').onsubmit = async (e) => {
+            e.preventDefault();
+            await fetch(`${API}/properties`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ address: document.getElementById('p-addr').value, rent: document.getElementById('p-rent').value })
+            });
+            loadProps(); e.target.reset();
+        };
+
+        async function loadTenants() {
+            const res = await fetch(`${API}/tenants`);
+            const data = await res.json();
+            document.getElementById('tenant-list').innerHTML = data.map(t => `
+                <div class="bg-white p-4 rounded shadow">
+                    <b>${t.name}</b> (${t.email}) <br> <span class="text-sm">Lives at: ${t.property_address || 'Unassigned'}</span>
+                </div>
+            `).join('');
+        }
+
+        window.onload = () => showPage('dashboard');
+    </script>
+</body>
+</html>

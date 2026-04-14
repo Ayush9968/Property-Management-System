@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Tenant Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100">
+    <nav class="bg-blue-600 text-white p-4 flex justify-between">
+        <h1 class="text-xl font-bold">PropMan Tenant Portal</h1>
+        <button onclick="logout()" class="text-sm bg-red-500 px-3 py-1 rounded">Logout</button>
+    </nav>
+
+    <main class="max-w-4xl mx-auto p-10 grid grid-cols-2 gap-8">
+        <div class="bg-white p-6 rounded shadow space-y-4">
+            <h2 class="text-xl font-bold border-b pb-2">My Information</h2>
+            <p><b>Name:</b> <span id="t-name">...</span></p>
+            <p><b>Address:</b> <span id="t-addr">...</span></p>
+            <p><b>Monthly Rent:</b> $<span id="t-rent">0</span></p>
+            <div class="bg-blue-50 p-4 rounded">
+                Paid this month: <span class="font-bold text-green-600">$<span id="t-paid">0</span></span>
+            </div>
+        </div>
+
+        <div class="bg-white p-6 rounded shadow space-y-4">
+            <h2 class="text-xl font-bold border-b pb-2">Actions</h2>
+            <form id="pay-form" class="space-y-2">
+                <label class="text-sm font-bold">Pay Rent</label>
+                <input type="number" id="p-amt" placeholder="Amount" class="border w-full p-2 rounded">
+                <button class="w-full bg-green-600 text-white p-2 rounded">Pay Now</button>
+            </form>
+            <hr>
+            <form id="req-form" class="space-y-2">
+                <label class="text-sm font-bold">Raise Maintenance Request</label>
+                <textarea id="r-issue" placeholder="Describe the issue" class="border w-full p-2 rounded"></textarea>
+                <button class="w-full bg-orange-500 text-white p-2 rounded">Submit Request</button>
+            </form>
+        </div>
+    </main>
+
+    <script>
+        const API = 'http://localhost:3001/api';
+        const userId = sessionStorage.getItem('userId');
+        function logout() { sessionStorage.clear(); window.location.href = 'login.html'; }
+        if(sessionStorage.getItem('userRole') !== 'tenant') logout();
+
+        async function loadData() {
+            const res = await fetch(`${API}/tenant/my-details/${userId}`);
+            const data = await res.json();
+            document.getElementById('t-name').innerText = data.name;
+            document.getElementById('t-addr').innerText = data.address;
+            document.getElementById('t-rent').innerText = data.rent;
+            document.getElementById('t-paid').innerText = data.rentPaidThisMonth;
+        }
+
+        document.getElementById('pay-form').onsubmit = async (e) => {
+            e.preventDefault();
+            await fetch(`${API}/tenant/pay-rent/${userId}`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ amount: document.getElementById('p-amt').value })
+            });
+            alert('Payment recorded!'); loadData(); e.target.reset();
+        };
+
+        document.getElementById('req-form').onsubmit = async (e) => {
+            e.preventDefault();
+            await fetch(`${API}/tenant/raise-request/${userId}`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ issue: document.getElementById('r-issue').value })
+            });
+            alert('Request sent!'); e.target.reset();
+        };
+
+        window.onload = loadData;
+    </script>
+</body>
+</html>
